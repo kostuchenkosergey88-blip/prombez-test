@@ -64,7 +64,7 @@ document.documentElement.setAttribute('data-theme', t);
 <div class="test-item" data-test="b26-marine" onclick="selectTest('b26-marine'); event.stopPropagation();">
 <span class="test-code">Б.2.6</span>
 <span class="test-name">Разведка и разработка морских месторождений</span>
-<div class="test-desc">187 вопросов</div>
+<div class="test-desc">186 вопросов</div>
 </div>
 <div class="test-item" data-test="b27" onclick="selectTest('b27'); event.stopPropagation();">
 <span class="test-code">Б.2.7</span>
@@ -76,7 +76,7 @@ document.documentElement.setAttribute('data-theme', t);
 <span class="test-name">Магистральные газопроводы</span>
 <div class="test-desc">132 вопроса</div>
 </div>
-<div class="test-item" data-test="b211" onclick="selectTest('b211'); event.stopPropagation();">
+<div class="test-item selected" data-test="b211" onclick="selectTest('b211'); event.stopPropagation();">
 <span class="test-code">Б.2.11</span>
 <span class="test-name">Ремонтные, монтажные и пусконаладочные работы</span>
 <div class="test-desc">160 вопросов</div>
@@ -327,7 +327,7 @@ document.documentElement.setAttribute('data-theme', t);
 <div id="exam-result-questions"></div>
 </div>
 <div>
-<button class="review-btn" onclick="startReview()">Просмотр вопросов</button>
+<button class="review-btn" id="exam-review-btn" onclick="startReview()">Просмотр вопросов</button>
 <button class="restart-exam-btn" onclick="restartExam()">Начать заново</button>
 <button class="restart-exam-btn" onclick="showMenu()">Главное меню</button>
 </div>
@@ -359,6 +359,7 @@ document.documentElement.setAttribute('data-theme', t);
 <button class="star-btn" id="review-star-btn" onclick="toggleReviewHard()">★</button>
 <div id="review-q-text"></div>
 </div>
+<div class="review-answer-summary" id="review-answer-summary"></div>
 <div class="options-box" id="review-options-box"></div>
 <div class="explanation-box" id="review-exp-box"></div>
 <div class="pagination" id="review-pagination"></div>
@@ -389,8 +390,11 @@ let examTimeLeft = 1200;
 let examAnswers = [];
 let examResults = [];
 let reviewCurrentIdx = 0;
+let reviewQuestionIndices = [];
 let answeredQuestionsCount = 0;
 let currentTest = 'b211';
+let examQuestionCount = 20;
+let questionsLoadToken = 0;
 let answerStates = new Map();
 let modeQuestions = [];
 let modeCurrentIdx = 0;
@@ -409,13 +413,22 @@ blockNum: null,
 questionStates: []
 };
 // ========== ФУНКЦИИ ДЛЯ ХРАНЕНИЯ ДАННЫХ ==========
+function getCurrentUsername() {
+try {
+return localStorage.getItem('username') || 'guest';
+} catch (e) {
+return 'guest';
+}
+}
 function getHardKey() {
-const username = localStorage.getItem('username') || 'guest';
-return `hardQuestions_${username}_${currentTest}`;
+return `hardQuestions_${getCurrentUsername()}_${currentTest}`;
 }
 function loadHardQuestions() {
 const key = getHardKey();
-const saved = localStorage.getItem(key);
+let saved = null;
+try {
+saved = localStorage.getItem(key);
+} catch (e) {}
 try {
 hardQuestions = saved ? JSON.parse(saved) : [];
 if (!Array.isArray(hardQuestions)) hardQuestions = [];
@@ -425,8 +438,9 @@ hardQuestions = [];
 updateHardCount();
 }
 function saveHardQuestions() {
-const key = getHardKey();
-localStorage.setItem(key, JSON.stringify(hardQuestions));
+try {
+localStorage.setItem(getHardKey(), JSON.stringify(hardQuestions));
+} catch (e) {}
 }
 function updateHardCount() {
 const count = hardQuestions.length;
@@ -452,12 +466,14 @@ showNotification('✅ Список трудных вопросов очищен'
 return false;
 }
 function getWrongKey() {
-const username = localStorage.getItem('username') || 'guest';
-return `wrongQuestions_${username}_${currentTest}`;
+return `wrongQuestions_${getCurrentUsername()}_${currentTest}`;
 }
 function loadWrongQuestions() {
 const key = getWrongKey();
-const saved = localStorage.getItem(key);
+let saved = null;
+try {
+saved = localStorage.getItem(key);
+} catch (e) {}
 try {
 wrongQuestions = saved ? JSON.parse(saved) : [];
 if (!Array.isArray(wrongQuestions)) wrongQuestions = [];
@@ -467,8 +483,9 @@ wrongQuestions = [];
 updateWrongCount();
 }
 function saveWrongQuestions() {
-const key = getWrongKey();
-localStorage.setItem(key, JSON.stringify(wrongQuestions));
+try {
+localStorage.setItem(getWrongKey(), JSON.stringify(wrongQuestions));
+} catch (e) {}
 }
 function updateWrongCount() {
 const count = wrongQuestions.length;
@@ -514,7 +531,7 @@ currentMode = mode;
 modeCurrentIdx = 0;
 modeScore = 0;
 modeAnswerStates.clear();
-document.getElementById('menu-screen').style.display = 'none';
+resetAllScreens();
 document.getElementById(`${mode}-mode-screen`).style.display = 'block';
 updateModeDisplay();
 renderModePagination();
@@ -648,6 +665,8 @@ isCorrect: isCorrect
 if (isCorrect) {
 modeScore++;
 document.getElementById(`${screen}-score`).innerText = modeScore;
+} else {
+addToWrongQuestions(q.id);
 }
 document.getElementById(`${screen}-exp-box`).innerHTML = formatExplanation(q.e);
 document.getElementById(`${screen}-exp-box`).style.display = 'block';
@@ -688,6 +707,12 @@ function resetModeAnswers() {
 function retryModeQuestion() {
   const q = modeQuestions[modeCurrentIdx];
   if (!q) return;
+  const previousState = modeAnswerStates.get(q.id);
+  if (previousState?.isChecked && previousState.isCorrect) {
+    modeScore = Math.max(0, modeScore - 1);
+    const scoreEl = document.getElementById(`${currentMode}-score`);
+    if (scoreEl) scoreEl.innerText = modeScore;
+  }
   const cleanQ = {
     id: q.id,
     q: q.q,
@@ -852,11 +877,11 @@ updateTestConfirmButton();
 function confirmTestAnswer() {
 const q = testQuestions[testCurrentIdx];
 const answer = testAnswers[testCurrentIdx];
-if (!answer) {
-alert('Выберите вариант ответа!');
+const isMultiple = q.c.length > 1;
+if (!answer || (isMultiple && (!Array.isArray(answer.selected) || answer.selected.length !== q.c.length))) {
+alert(isMultiple ? 'Выберите все правильные варианты ответа!' : 'Выберите вариант ответа!');
 return;
 }
-const isMultiple = q.c.length > 1;
 let isCorrect;
 if (isMultiple) {
 isCorrect = q.c.length === answer.selected.length &&
@@ -896,9 +921,14 @@ finishTest();
 }
 }
 function updateTestConfirmButton() {
+const q = testQuestions[testCurrentIdx];
 const answer = testAnswers[testCurrentIdx];
 const confirmBtn = document.getElementById('test-confirm-btn');
-confirmBtn.disabled = !(answer && !answer.confirmed);
+if (!confirmBtn) return;
+const isMultiple = q && q.c.length > 1;
+const complete = !!answer && !answer.confirmed &&
+(!isMultiple || (Array.isArray(answer.selected) && answer.selected.length === q.c.length));
+confirmBtn.disabled = !complete;
 }
 function finishTest() {
 let correctCount = 0;
@@ -946,18 +976,39 @@ const progress = ((testCurrentIdx + 1) / testQuestions.length) * 100;
 document.getElementById('test-progress-fill').style.width = progress + '%';
 }
 // ========== ФУНКЦИИ ДЛЯ ТРЕНИРОВКИ ==========
+function createEmptyTrainingState() {
+return { activeQuestions: [], currentIdx: 0, score: 0, blockNum: null, questionStates: [] };
+}
 function loadTrainingState() {
-const username = localStorage.getItem('username') || 'guest';
-const saved = localStorage.getItem(`trainingState_${currentTest}_${username}`);
-if (saved) {
+const username = getCurrentUsername();
+let saved = null;
 try {
-trainingState = JSON.parse(saved);
-if (trainingState.activeQuestions && trainingState.activeQuestions.length > 0) {
-return trainingState;
-}
-} catch (e) {}
-}
+saved = localStorage.getItem(`trainingState_${currentTest}_${username}`);
+} catch (e) {
 return null;
+}
+if (!saved) return null;
+try {
+const parsed = JSON.parse(saved);
+if (!parsed || !Array.isArray(parsed.activeQuestions) || parsed.activeQuestions.length === 0) {
+return null;
+}
+const maxIdx = parsed.activeQuestions.length - 1;
+const restoredIdx = Number.isInteger(parsed.currentIdx) && parsed.currentIdx >= 0 && parsed.currentIdx <= maxIdx
+? parsed.currentIdx
+: 0;
+const restoredScore = Number.isFinite(parsed.score) ? parsed.score : 0;
+trainingState = {
+activeQuestions: parsed.activeQuestions,
+currentIdx: restoredIdx,
+score: restoredScore,
+blockNum: Number.isInteger(parsed.blockNum) ? parsed.blockNum : null,
+questionStates: Array.isArray(parsed.questionStates) ? parsed.questionStates : []
+};
+return trainingState;
+} catch (e) {
+return null;
+}
 }
 function saveTrainingState() {
 if (activeQuestions.length > 0 && document.getElementById('quiz-screen').style.display === 'block') {
@@ -972,14 +1023,16 @@ currentIdx, score,
 blockNum: trainingState.blockNum,
 questionStates
 };
-const username = localStorage.getItem('username') || 'guest';
-localStorage.setItem(`trainingState_${currentTest}_${username}`, JSON.stringify(trainingState));
+try {
+localStorage.setItem(`trainingState_${currentTest}_${getCurrentUsername()}`, JSON.stringify(trainingState));
+} catch (e) {}
 }
 }
 function clearTrainingState() {
-const username = localStorage.getItem('username') || 'guest';
-localStorage.removeItem(`trainingState_${currentTest}_${username}`);
-trainingState = { activeQuestions: [], currentIdx: 0, score: 0, blockNum: null, questionStates: [] };
+try {
+localStorage.removeItem(`trainingState_${currentTest}_${getCurrentUsername()}`);
+} catch (e) {}
+trainingState = createEmptyTrainingState();
 }
 function startBlock(testId, num, start, end) {
 currentTest = testId;
@@ -995,24 +1048,24 @@ currentIdx = savedState.currentIdx;
 score = savedState.score;
 answerStates.clear();
 savedState.questionStates.forEach(state => {
+if (!state) return;
 if (state.answerState) answerStates.set(state.id, state.answerState);
 if (state.isHard && !hardQuestions.includes(state.id)) {
 hardQuestions.push(state.id);
 }
 });
 saveHardQuestions();
+trainingState.blockNum = num;
 initQuiz();
 return;
-} else {
-clearTrainingState();
 }
 }
 activeQuestions = fullBase.slice(start, end)
 .map(q => shuffleQuestionOptions({...q, c: [...q.c]}));
 shuffleArray(activeQuestions);
 answerStates.clear();
-trainingState.blockNum = num;
 clearTrainingState();
+trainingState.blockNum = num;
 initQuiz();
 }
 function initQuiz() {
@@ -1152,28 +1205,27 @@ renderPagination();
 saveTrainingState();
 }
 function toggleHard() {
-const id = activeQuestions[currentIdx]?.id || testQuestions[testCurrentIdx]?.id;
-if (!id) return;
+const quizActive = document.getElementById('quiz-screen').style.display === 'block';
+const testActive = document.getElementById('test-screen').style.display === 'block';
+let id = null;
+let starBtn = null;
+if (quizActive && activeQuestions[currentIdx]) {
+id = activeQuestions[currentIdx].id;
+starBtn = document.getElementById('star-btn');
+} else if (testActive && testQuestions[testCurrentIdx]) {
+id = testQuestions[testCurrentIdx].id;
+starBtn = document.getElementById('test-star-btn');
+}
+if (id === null) return;
 if (hardQuestions.includes(id)) {
 hardQuestions = hardQuestions.filter(h => h !== id);
 } else {
 hardQuestions.push(id);
 }
 saveHardQuestions();
-const starBtn = document.getElementById('star-btn');
-if (starBtn && activeQuestions[currentIdx]?.id === id) {
-starBtn.classList.toggle('active', hardQuestions.includes(id));
-}
-const testStarBtn = document.getElementById('test-star-btn');
-if (testStarBtn && testQuestions[testCurrentIdx]?.id === id) {
-testStarBtn.classList.toggle('active', hardQuestions.includes(id));
-}
-const modeStarBtn = document.getElementById(`${currentMode}-star-btn`);
-if (modeStarBtn && modeQuestions[modeCurrentIdx]?.id === id) {
-modeStarBtn.classList.toggle('active', hardQuestions.includes(id));
-}
+if (starBtn) starBtn.classList.toggle('active', hardQuestions.includes(id));
 updateHardCount();
-saveTrainingState();
+if (quizActive) saveTrainingState();
 }
 function nextQuestion() {
 if (currentIdx < activeQuestions.length - 1) jumpToQuestion(currentIdx + 1);
@@ -1188,16 +1240,22 @@ if (fullBase.length === 0) {
 alert('База вопросов загружается...');
 return;
 }
-if (examTimer) clearInterval(examTimer);
-examQuestions = shuffleArray([...fullBase]).slice(0, 20).map(q => shuffleQuestionOptions(q));
+if (examTimer) {
+clearInterval(examTimer);
+examTimer = null;
+}
+examQuestionCount = Math.min(20, fullBase.length);
+examQuestions = shuffleArray([...fullBase]).slice(0, examQuestionCount).map(q => shuffleQuestionOptions(q));
 examCurrentIdx = 0;
 examErrors = 0;
 examTimeLeft = 1200;
-examAnswers = new Array(20).fill(null);
-examResults = new Array(20).fill(null);
+examAnswers = new Array(examQuestionCount).fill(null);
+examResults = new Array(examQuestionCount).fill(null);
 answeredQuestionsCount = 0;
+reviewQuestionIndices = [];
 document.getElementById('menu-screen').style.display = 'none';
 document.getElementById('exam-screen').style.display = 'block';
+document.getElementById('exam-review-screen').style.display = 'none';
 document.getElementById('exam-result').style.display = 'none';
 document.getElementById('exam-next-btn').style.display = 'none';
 document.getElementById('exam-question-container').style.display = 'block';
@@ -1226,14 +1284,28 @@ if (examTimeLeft <= 0) finishExam(false);
 }
 }, 1000);
 }
+function isExamAnswerComplete(answer, q) {
+if (!q) return false;
+if (q.c.length > 1) {
+return Array.isArray(answer) && answer.length === q.c.length;
+}
+return typeof answer === 'number' && answer >= 0 && answer < q.o.length;
+}
+function updateExamNextButton() {
+const q = examQuestions[examCurrentIdx];
+const answer = examAnswers[examCurrentIdx];
+const nextBtn = document.getElementById('exam-next-btn');
+if (!nextBtn) return;
+nextBtn.style.display = isExamAnswerComplete(answer, q) ? 'block' : 'none';
+}
 function loadExamQuestion() {
-    if (examCurrentIdx >= 20) {
+    if (examCurrentIdx >= examQuestionCount) {
         finishExam(true);
         return;
     }
     const q = examQuestions[examCurrentIdx];
     document.getElementById('exam-q-text').innerText = q.q;
-    document.getElementById('exam-counter').innerText = `${examCurrentIdx + 1}/20`;
+    document.getElementById('exam-counter').innerText = `${examCurrentIdx + 1}/${examQuestionCount}`;
 document.getElementById('exam-errors').innerText = examErrors;
 const starBtn = document.getElementById('exam-star-btn');
 if (starBtn) {
@@ -1258,7 +1330,7 @@ else if (!isMultiple && savedAnswer === i) btn.classList.add('selected');
 btn.onclick = () => selectExamOption(i, btn);
 box.appendChild(btn);
 });
-document.getElementById('exam-next-btn').style.display = savedAnswer !== null ? 'block' : 'none';
+updateExamNextButton();
 updateExamProgress();
 }
 function selectExamOption(idx, btn) {
@@ -1270,7 +1342,7 @@ if (!currentAnswer || !Array.isArray(currentAnswer)) currentAnswer = [];
 if (currentAnswer.includes(idx)) {
 currentAnswer = currentAnswer.filter(i => i !== idx);
 btn.classList.remove('selected');
-} else {
+} else if (currentAnswer.length < q.c.length) {
 currentAnswer.push(idx);
 btn.classList.add('selected');
 }
@@ -1280,13 +1352,13 @@ document.querySelectorAll('#exam-options-box .option-btn').forEach(b => b.classL
 btn.classList.add('selected');
 examAnswers[examCurrentIdx] = idx;
 }
-document.getElementById('exam-next-btn').style.display = 'block';
+updateExamNextButton();
 }
 function nextExamQuestion() {
 const selectedAnswer = examAnswers[examCurrentIdx];
 const q = examQuestions[examCurrentIdx];
-if (selectedAnswer === null || (Array.isArray(selectedAnswer) && selectedAnswer.length === 0)) {
-alert('Выберите ответ!');
+if (!isExamAnswerComplete(selectedAnswer, q)) {
+alert(q && q.c.length > 1 ? 'Выберите все правильные варианты ответа!' : 'Выберите ответ!');
 return;
 }
 const isCorrect = Array.isArray(selectedAnswer)
@@ -1304,7 +1376,7 @@ return;
 }
 }
 examCurrentIdx++;
-if (examCurrentIdx < 20) {
+if (examCurrentIdx < examQuestionCount) {
 loadExamQuestion();
 } else {
 finishExam(true);
@@ -1312,10 +1384,17 @@ finishExam(true);
 }
 function updateExamProgress() {
 const fill = document.getElementById('exam-progress-fill');
-if (fill) fill.style.width = `${(examCurrentIdx / 20) * 100}%`;
+if (fill) {
+const total = examQuestionCount || 20;
+fill.style.width = `${Math.min(100, ((examCurrentIdx + 1) / total) * 100)}%`;
+}
 }
 function finishExam(completed) {
-if (examTimer) clearInterval(examTimer);
+if (examTimer) {
+clearInterval(examTimer);
+examTimer = null;
+}
+const total = examQuestionCount || 20;
 const answered = examResults.filter(r => r).length;
 const correct = examResults.filter(r => r && r.isCorrect).length;
 const passed = completed && examErrors <= 2 && examTimeLeft > 0;
@@ -1328,14 +1407,16 @@ document.querySelector('#exam-screen .progress-container').style.display = 'none
 document.getElementById('exam-result').style.display = 'block';
 document.getElementById('exam-result-title').innerHTML = passed ? 'СДАНО' : 'НЕ СДАНО';
 document.getElementById('exam-result-title').className = passed ? 'result-title result-pass' : 'result-title result-fail';
-document.getElementById('exam-result-score').innerHTML = `${correct}/20`;
+document.getElementById('exam-result-score').innerHTML = `${correct}/${total}`;
+const reviewBtn = document.getElementById('exam-review-btn');
+if (reviewBtn) reviewBtn.style.display = answered > 0 ? '' : 'none';
 let reason = '';
 if (examErrors > 2) reason = `Ошибок: ${examErrors} (максимум 2)`;
 else if (examTimeLeft <= 0) reason = 'Истекло время';
 document.getElementById('exam-result-details').innerHTML = `
-Правильных: ${correct} из 20<br>
-${answered < 20 ? `Отвечено: ${answered} из 20<br>` : ''}Ошибок: ${examErrors}<br>
-Процент: ${((correct/20)*100).toFixed(1)}%<br>
+Правильных: ${correct} из ${total}<br>
+${answered < total ? `Отвечено: ${answered} из ${total}<br>` : ''}Ошибок: ${examErrors}<br>
+Процент: ${((correct/total)*100).toFixed(1)}%<br>
 ${reason ? '<br>Причина: ' + reason : ''}
 `;
 renderExamResultQuestions();
@@ -1343,32 +1424,57 @@ renderExamResultQuestions();
 function renderExamResultQuestions() {
 const container = document.getElementById('exam-result-questions');
 container.innerHTML = '';
-for (let i = 0; i < 20; i++) {
+for (let i = 0; i < examQuestionCount; i++) {
 const result = examResults[i];
-if (result?.question) {
-const isHard = hardQuestions.includes(result.question.id);
-container.innerHTML += `
-<div class="result-question-item" onclick="jumpToReview(${i})">
-<span class="result-question-number">Вопрос ${i + 1}</span>
-<span class="result-question-text">${result.question.q.substring(0, 50)}...</span>
-<span class="result-question-status ${result.isCorrect ? 'status-correct' : 'status-wrong'}"></span>
-<button class="result-star-btn ${isHard ? 'active' : ''}" onclick="toggleExamHard('${result.question.id}', event)">★</button>
-</div>
-`;
+if (!result?.question) continue;
+const item = document.createElement('div');
+item.className = 'result-question-item';
+item.addEventListener('click', () => jumpToReview(i));
+const number = document.createElement('span');
+number.className = 'result-question-number';
+number.textContent = `Вопрос ${i + 1}`;
+const text = document.createElement('span');
+text.className = 'result-question-text';
+text.textContent = `${result.question.q.substring(0, 50)}...`;
+const status = document.createElement('span');
+status.className = `result-question-status ${result.isCorrect ? 'status-correct' : 'status-wrong'}`;
+const star = document.createElement('button');
+star.type = 'button';
+star.className = `result-star-btn${hardQuestions.includes(result.question.id) ? ' active' : ''}`;
+star.textContent = '★';
+star.setAttribute('aria-label', 'Отметить вопрос как трудный');
+star.addEventListener('click', event => {
+event.stopPropagation();
+toggleExamHard(result.question.id, event);
+});
+item.append(number, text, status, star);
+container.appendChild(item);
 }
 }
+function refreshReviewIndices() {
+reviewQuestionIndices = examResults
+.map((result, index) => result && result.question ? index : -1)
+.filter(index => index >= 0);
 }
 function startReview() {
-reviewCurrentIdx = 0;
+refreshReviewIndices();
+if (reviewQuestionIndices.length === 0) {
+showNotification('Нет отвеченных вопросов для просмотра');
+return;
+}
+reviewCurrentIdx = reviewQuestionIndices[0];
 document.getElementById('exam-screen').style.display = 'none';
 document.getElementById('exam-review-screen').style.display = 'block';
 loadReviewQuestion();
 }
 function showExamResults() {
+renderExamResultQuestions();
 document.getElementById('exam-review-screen').style.display = 'none';
 document.getElementById('exam-screen').style.display = 'block';
 }
 function jumpToReview(index) {
+if (!examResults[index]?.question) return;
+refreshReviewIndices();
 reviewCurrentIdx = index;
 document.getElementById('exam-screen').style.display = 'none';
 document.getElementById('exam-review-screen').style.display = 'block';
@@ -1376,52 +1482,92 @@ loadReviewQuestion();
 }
 function loadReviewQuestion() {
 const result = examResults[reviewCurrentIdx];
-if (!result) return;
+if (!result?.question) {
+updateReviewNavigationButtons();
+return;
+}
 const q = result.question;
 document.getElementById('review-q-text').innerText = q.q;
-document.getElementById('review-counter').innerText = `${reviewCurrentIdx + 1}/20`;
+document.getElementById('review-counter').innerText = `${reviewCurrentIdx + 1}/${examQuestionCount}`;
 document.getElementById('review-hard-count').innerText = hardQuestions.length;
 document.getElementById('review-star-btn').classList.toggle('active', hardQuestions.includes(q.id));
+const selectedIndices = (Array.isArray(result.selectedAnswer)
+? result.selectedAnswer
+: (typeof result.selectedAnswer === 'number' ? [result.selectedAnswer] : []))
+.filter(i => Number.isInteger(i) && i >= 0 && i < q.o.length)
+.slice()
+.sort((a, b) => a - b);
+const correctIndices = [...q.c].sort((a, b) => a - b);
+const wrongSelected = selectedIndices.filter(i => !q.c.includes(i));
+const missingCorrect = correctIndices.filter(i => !selectedIndices.includes(i));
+const summary = document.getElementById('review-answer-summary');
+if (summary) {
+summary.innerHTML = '';
+summary.className = `review-answer-summary ${result.isCorrect ? 'is-correct' : 'is-wrong'}`;
+const userLine = document.createElement('div');
+userLine.className = 'review-answer-line';
+userLine.textContent = `Ваш ответ: ${selectedIndices.length ? selectedIndices.map(i => i + 1).join(', ') : 'нет ответа'}`;
+const correctLine = document.createElement('div');
+correctLine.className = 'review-answer-line';
+correctLine.textContent = `Правильный ответ: ${correctIndices.map(i => i + 1).join(', ')}`;
+const verdict = document.createElement('div');
+verdict.className = 'review-answer-verdict';
+if (result.isCorrect) {
+verdict.textContent = '✅ Ответ верный.';
+} else {
+const details = [];
+if (wrongSelected.length) details.push(`Неверные варианты: ${wrongSelected.map(i => i + 1).join(', ')}`);
+if (missingCorrect.length) details.push(`Не выбраны правильные варианты: ${missingCorrect.map(i => i + 1).join(', ')}`);
+verdict.textContent = `❌ Ответ неверный.${details.length ? ' ' + details.join('; ') + '.' : ''}`;
+}
+summary.append(userLine, correctLine, verdict);
+}
 const box = document.getElementById('review-options-box');
 box.innerHTML = '';
 q.o.forEach((opt, i) => {
 const btn = document.createElement('button');
 btn.className = 'option-btn';
-btn.innerText = opt;
+btn.innerText = `${i + 1}. ${opt}`;
 btn.disabled = true;
 if (q.c.includes(i)) btn.classList.add('review-correct');
-if (result.selectedAnswer !== null) {
-if (Array.isArray(result.selectedAnswer)) {
-if (result.selectedAnswer.includes(i)) {
+if (selectedIndices.includes(i)) {
 btn.classList.add('review-selected');
 if (!q.c.includes(i)) btn.classList.add('review-wrong');
-}
-} else {
-if (result.selectedAnswer === i) {
-btn.classList.add('review-selected');
-if (!q.c.includes(i)) btn.classList.add('review-wrong');
-}
-}
+const badge = document.createElement('span');
+badge.className = `review-badge ${q.c.includes(i) ? 'is-selected-correct' : 'is-selected-wrong'}`;
+badge.textContent = 'Ваш выбор';
+btn.appendChild(badge);
 }
 box.appendChild(btn);
 });
 document.getElementById('review-exp-box').innerHTML = formatExplanation(q.e);
 updateReviewProgress();
+updateReviewNavigationButtons();
 }
 function updateReviewProgress() {
-const answeredCount = examResults.filter(r => r && r.question).length;
-const progress = answeredCount > 0 ? ((reviewCurrentIdx + 1) / answeredCount) * 100 : 0;
+const position = reviewQuestionIndices.indexOf(reviewCurrentIdx);
+const total = reviewQuestionIndices.length;
+const progress = position >= 0 && total > 0 ? ((position + 1) / total) * 100 : 0;
 document.getElementById('review-progress-fill').style.width = progress + '%';
 }
+function updateReviewNavigationButtons() {
+const position = reviewQuestionIndices.indexOf(reviewCurrentIdx);
+const prevBtn = document.getElementById('review-prev-btn');
+const nextBtn = document.getElementById('review-next-btn');
+if (prevBtn) prevBtn.disabled = position <= 0;
+if (nextBtn) nextBtn.disabled = position < 0 || position >= reviewQuestionIndices.length - 1;
+}
 function prevReviewQuestion() {
-if (reviewCurrentIdx > 0) {
-reviewCurrentIdx--;
+const position = reviewQuestionIndices.indexOf(reviewCurrentIdx);
+if (position > 0) {
+reviewCurrentIdx = reviewQuestionIndices[position - 1];
 loadReviewQuestion();
 }
 }
 function nextReviewQuestion() {
-if (reviewCurrentIdx < 19 && examResults[reviewCurrentIdx + 1]) {
-reviewCurrentIdx++;
+const position = reviewQuestionIndices.indexOf(reviewCurrentIdx);
+if (position >= 0 && position < reviewQuestionIndices.length - 1) {
+reviewCurrentIdx = reviewQuestionIndices[position + 1];
 loadReviewQuestion();
 }
 }
@@ -1434,7 +1580,7 @@ hardQuestions = hardQuestions.filter(h => h !== id);
 hardQuestions.push(id);
 }
 saveHardQuestions();
-document.getElementById('review-star-btn').classList.toggle('active');
+document.getElementById('review-star-btn').classList.toggle('active', hardQuestions.includes(id));
 document.getElementById('review-hard-count').innerText = hardQuestions.length;
 updateHardCount();
 }
@@ -1463,7 +1609,7 @@ function toggleExamQuestionHard() {
     updateHardCount();
 }  
 function toggleExamHard(questionId, event) {
-event.stopPropagation();
+if (event) event.stopPropagation();
 if (hardQuestions.includes(questionId)) {
 hardQuestions = hardQuestions.filter(h => h !== questionId);
 } else {
@@ -1471,25 +1617,42 @@ hardQuestions.push(questionId);
 }
 saveHardQuestions();
 updateHardCount();
-event.target.classList.toggle('active');
 renderExamResultQuestions();
 }
 // ========== ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ==========
+function escapeHtml(value) {
+return String(value ?? '').replace(/[&<>"']/g, ch => ({
+'&': '&amp;',
+'<': '&lt;',
+'>': '&gt;',
+'"': '&quot;',
+"'": '&#39;'
+}[ch]));
+}
 function formatExplanation(text) {
-if (!text) return text;
-return text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+if (!text) return '';
+const escaped = escapeHtml(text);
+return escaped.replace(/\*\*([\s\S]*?)\*\*/g, '<strong>$1</strong>');
 }
 function showNotification(message) {
 const container = document.getElementById('notificationContainer');
 const notification = document.createElement('div');
 notification.className = 'notification';
-notification.innerHTML = `
-<div class="notification-content">
-<div class="notification-title">⚡ Информация</div>
-<div class="notification-message">${message}</div>
-</div>
-<button class="notification-close" onclick="this.parentElement.remove()">×</button>
-`;
+const content = document.createElement('div');
+content.className = 'notification-content';
+const title = document.createElement('div');
+title.className = 'notification-title';
+title.textContent = '⚡ Информация';
+const messageElement = document.createElement('div');
+messageElement.className = 'notification-message';
+messageElement.textContent = message;
+content.append(title, messageElement);
+const close = document.createElement('button');
+close.type = 'button';
+close.className = 'notification-close';
+close.textContent = '×';
+close.addEventListener('click', () => notification.remove());
+notification.append(content, close);
 container.appendChild(notification);
 setTimeout(() => notification.remove(), 3000);
 }
@@ -1551,9 +1714,21 @@ c: newCorrectIndices.sort((a, b) => a - b)
 };
 }
 function selectTest(testId) {
-if (!TEST_CONFIGS[testId]) {
+if (!AVAILABLE_TESTS.includes(testId) || !TEST_CONFIGS[testId]) {
 showNotification('Тест появится в скором времени');
 return;
+}
+let activeScreenId = ['quiz-screen', 'test-screen', 'exam-screen', 'hard-mode-screen', 'wrong-mode-screen']
+.find(id => document.getElementById(id).style.display === 'block');
+if (activeScreenId === 'test-screen' && !document.getElementById('test-confirm-btn')) activeScreenId = null;
+if (activeScreenId === 'exam-screen' && document.getElementById('exam-result').style.display === 'block') activeScreenId = null;
+if (activeScreenId) {
+const isTraining = activeScreenId === 'quiz-screen';
+const message = isTraining
+? 'Текущая тренировка будет сохранена. Переключить тест?'
+: 'Текущая попытка будет прервана. Переключить тест?';
+if (!confirm(message)) return;
+if (isTraining) saveTrainingState();
 }
 console.log('Переключение на тест:', testId);
 resetAllScreens();
@@ -1564,6 +1739,9 @@ wrongQuestions = [];
 examQuestions = [];
 examAnswers = [];
 examResults = [];
+testQuestions = [];
+testAnswers = [];
+modeQuestions = [];
 currentIdx = 0;
 score = 0;
 examCurrentIdx = 0;
@@ -1571,14 +1749,17 @@ examErrors = 0;
 examTimeLeft = 1200;
 answeredQuestionsCount = 0;
 reviewCurrentIdx = 0;
+reviewQuestionIndices = [];
+examQuestionCount = 20;
 answerStates.clear();
+modeAnswerStates.clear();
 selectedOptions = [];
 if (examTimer) {
 clearInterval(examTimer);
 examTimer = null;
 }
-clearTrainingState();
 currentTest = testId;
+trainingState = createEmptyTrainingState();
 const config = TEST_CONFIGS[testId];
 let displayName = `${config.code} ${config.name}`;
 if (window.innerWidth <= 480) {
@@ -1598,11 +1779,33 @@ item.classList.add('selected');
 });
 document.getElementById('testDropdown').classList.remove('show');
 document.getElementById('testSelectorBtn').classList.remove('active');
+updateHardCount();
+updateWrongCount();
 loadQuestions(testId);
+}
+function showQuestionsLoadError(testId, testName) {
+const menuGrid = document.querySelector('.menu-grid');
+if (menuGrid) {
+menuGrid.innerHTML = '';
+const box = document.createElement('div');
+box.className = 'load-error';
+const message = document.createElement('div');
+message.className = 'error-message';
+message.textContent = `Не удалось загрузить тест «${testName}». Проверьте подключение и попробуйте снова.`;
+const retry = document.createElement('button');
+retry.type = 'button';
+retry.className = 'nav-btn';
+retry.textContent = 'Повторить загрузку';
+retry.addEventListener('click', () => loadQuestions(testId));
+box.append(message, retry);
+menuGrid.appendChild(box);
+}
+document.getElementById('menu-screen').style.display = 'block';
 }
 async function loadQuestions(testId) {
 const config = TEST_CONFIGS[testId];
 if (!config) return;
+const loadToken = ++questionsLoadToken;
 try {
 console.log(`Загрузка вопросов для ${testId} из файла ${config.jsonFile}`);
 const response = await fetch(`${config.jsonFile}?t=${Date.now()}`);
@@ -1610,6 +1813,7 @@ if (!response.ok) {
 throw new Error(`HTTP error! status: ${response.status}`);
 }
 const data = await response.json();
+if (loadToken !== questionsLoadToken || testId !== currentTest) return;
 if (testId === 'b26-marine') {
 fullBase = data.b26 || [];
 } else {
@@ -1620,6 +1824,17 @@ throw new Error('Вопросы не найдены');
 }
 loadHardQuestions();
 loadWrongQuestions();
+const validIds = new Set(fullBase.map(q => q.id));
+const filteredHard = hardQuestions.filter(id => validIds.has(id));
+if (filteredHard.length !== hardQuestions.length) {
+hardQuestions = filteredHard;
+saveHardQuestions();
+}
+const filteredWrong = wrongQuestions.filter(id => validIds.has(id));
+if (filteredWrong.length !== wrongQuestions.length) {
+wrongQuestions = filteredWrong;
+saveWrongQuestions();
+}
 updateHardCount();
 updateWrongCount();
 const menuGrid = document.querySelector('.menu-grid');
@@ -1644,16 +1859,33 @@ menuGrid.appendChild(blockCard);
 document.getElementById('menu-screen').style.display = 'block';
 showNotification(`✅ Загружено ${fullBase.length} вопросов`);
 } catch (error) {
+if (loadToken !== questionsLoadToken || testId !== currentTest) return;
 console.error('Ошибка загрузки:', error);
 showNotification(`❌ Не удалось загрузить тест "${config.name}"`);
 fullBase = [];
+showQuestionsLoadError(testId, config.name);
 }
 }
 function showMenu() {
-if (examTimer) clearInterval(examTimer);
-if (activeQuestions.length > 0 && currentIdx < activeQuestions.length) {
+const quizVisible = document.getElementById('quiz-screen').style.display === 'block';
+if (quizVisible && activeQuestions.length > 0 && currentIdx < activeQuestions.length) {
 if (!confirm('Прогресс текущего блока будет сохранен. Вернуться в меню?')) return;
 saveTrainingState();
+activeQuestions = [];
+answerStates.clear();
+selectedOptions = [];
+currentIdx = 0;
+score = 0;
+trainingState = createEmptyTrainingState();
+}
+const examVisible = document.getElementById('exam-screen').style.display === 'block';
+const examResultVisible = document.getElementById('exam-result').style.display === 'block';
+if (examVisible && !examResultVisible) {
+if (!confirm('Прервать экзамен и выйти в меню?')) return;
+}
+if (examTimer) {
+clearInterval(examTimer);
+examTimer = null;
 }
 document.getElementById('menu-screen').style.display = 'block';
 document.getElementById('quiz-screen').style.display = 'none';

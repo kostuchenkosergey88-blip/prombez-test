@@ -424,6 +424,32 @@ button:disabled { cursor: not-allowed; }
 }
 [data-theme="dark"] .option-btn.correct::before, [data-theme="dark"] .option-btn.review-correct::before,
 [data-theme="dark"] .option-btn.wrong::before, [data-theme="dark"] .option-btn.review-wrong::before { color: var(--bg); }
+.review-answer-summary {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-subtle);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.review-answer-summary.is-correct { border-color: var(--ok); background: var(--ok-soft); }
+.review-answer-summary.is-wrong { border-color: var(--danger); background: var(--danger-soft); }
+.review-answer-line + .review-answer-line { margin-top: 3px; }
+.review-answer-verdict { margin-top: 6px; font-weight: 600; }
+.review-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  vertical-align: middle;
+  color: var(--bg);
+}
+.review-badge.is-selected-correct { background: var(--ok); }
+.review-badge.is-selected-wrong { background: var(--danger); }
 
 /* пояснение */
 .explanation-box, .test-explanation-box {
@@ -518,6 +544,8 @@ button:disabled { cursor: not-allowed; }
 .dot-unanswered { background: var(--line-strong); }
 .loading, .empty-message { padding: 48px 16px; text-align: center; color: var(--ink-3); }
 .error-message { padding: 14px 16px; border-radius: var(--radius); background: var(--danger-soft); color: var(--danger); }
+.load-error { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.load-error .error-message { width: 100%; }
 
 /* ---------- телефон ---------- */
 @media (max-width: 720px) {

@@ -38,7 +38,7 @@ const TEST_CONFIGS = {
       { num: 1, start: 0, end: 57, desc: 'Вопросы 1 - 57' },
       { num: 2, start: 57, end: 114, desc: 'Вопросы 58 - 114' },
       { num: 3, start: 114, end: 171, desc: 'Вопросы 115 - 171' },
-      { num: 4, start: 171, end: 228, desc: 'Вопросы 172 - 227' }
+      { num: 4, start: 171, end: 227, desc: 'Вопросы 172 - 227' }
     ]
   },
   'b26-marine': {
@@ -46,12 +46,12 @@ const TEST_CONFIGS = {
     name: 'Разведка и разработка морских месторождений',
     fullName: 'Б.2.6 Разведка и разработка морских месторождений углеводородного сырья',
     jsonFile: 'questions_b26.json',
-    totalQuestions: 187,
+    totalQuestions: 186,
     blocks: [
       { num: 1, start: 0, end: 47, desc: 'Вопросы 1 - 47' },
       { num: 2, start: 47, end: 94, desc: 'Вопросы 48 - 94' },
       { num: 3, start: 94, end: 141, desc: 'Вопросы 95 - 141' },
-      { num: 4, start: 141, end: 187, desc: 'Вопросы 142 - 187' }
+      { num: 4, start: 141, end: 186, desc: 'Вопросы 142 - 186' }
     ]
   },
   b27: {
@@ -93,19 +93,6 @@ const TEST_CONFIGS = {
       { num: 4, start: 120, end: 160, desc: 'Вопросы 121 - 160' }
     ]
   },
-  electro2: {
-    code: '2 гр.',
-    name: 'Электробезопасность (2 группа)',
-    fullName: 'Электробезопасность 2 группа<br>До 1000В',
-    jsonFile: 'questions_electro2.json',
-    totalQuestions: 100,
-    blocks: [
-      { num: 1, start: 0, end: 25, desc: 'Вопросы 1 - 25' },
-      { num: 2, start: 25, end: 50, desc: 'Вопросы 26 - 50' },
-      { num: 3, start: 50, end: 75, desc: 'Вопросы 51 - 75' },
-      { num: 4, start: 75, end: 100, desc: 'Вопросы 76 - 100' }
-    ]
-  },
   electro3: {
     code: '3 гр.',
     name: 'Электробезопасность (3 группа)',
@@ -132,17 +119,4 @@ const TEST_CONFIGS = {
      { num: 4, start: 228, end: 304, desc: 'Вопросы 229 - 304' }
     ]
   },
-  electro5: {
-    code: '5 гр.',
-    name: 'Электробезопасность (5 группа)',
-    fullName: 'Электробезопасность 5 группа<br>До 1000В',
-    jsonFile: 'questions_electro5.json',
-    totalQuestions: 160,
-    blocks: [
-      { num: 1, start: 0, end: 40, desc: 'Вопросы 1 - 40' },
-      { num: 2, start: 40, end: 80, desc: 'Вопросы 41 - 80' },
-      { num: 3, start: 80, end: 120, desc: 'Вопросы 81 - 120' },
-      { num: 4, start: 120, end: 160, desc: 'Вопросы 121 - 160' }
-    ]
-  }
 };

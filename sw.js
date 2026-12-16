@@ -1,5 +1,5 @@
 // Версия кеша: при смене старый кеш удаляется
-const CACHE_NAME = 'prombez-v4';
+const CACHE_NAME = 'prombez-v6';
 
 const PRECACHE = [
   'index.html',
@@ -15,9 +15,14 @@ const PRECACHE = [
   'questions_b211.json',
   'questions_electro3.json',
   'questions_electro4.json',
+  'icons/favicon.ico',
+  'icons/favicon.svg',
+  'icons/favicon-16x16.png',
+  'icons/icon-96x96.png',
   'icons/icon-152x152.png',
   'icons/icon-167x167.png',
   'icons/icon-180x180.png',
+  'icons/icon-192x192.png',
   'icons/icon-512x512.png'
 ];
 
@@ -38,7 +43,7 @@ self.addEventListener('install', event => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then(cache =>
-      Promise.allSettled(PRECACHE.map(url => cache.add(url)))
+      Promise.all(PRECACHE.map(url => cache.add(url)))
     )
   );
 });

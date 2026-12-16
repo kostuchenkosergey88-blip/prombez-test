@@ -956,7 +956,7 @@ const resultHtml = `
 <div class="result-details">
 Правильных ответов: ${correctCount} из ${totalQuestions}<br>
 ${totalAnswered < totalQuestions ? `Пропущено: ${totalQuestions - totalAnswered}<br>` : ''}
-Ошибок: ${totalQuestions - correctCount}<br>
+Ошибок: ${wrongInTest.length}<br>
 Процент правильных: ${percentage.toFixed(1)}%<br>
 ${wrongInTest.length > 0 ? '<br>❌ Неправильные вопросы добавлены в блок ошибок' : '<br>✅ Отлично! Ошибок нет!'}
 </div>
@@ -1025,7 +1025,9 @@ questionStates
 };
 try {
 localStorage.setItem(`trainingState_${currentTest}_${getCurrentUsername()}`, JSON.stringify(trainingState));
-} catch (e) {}
+} catch (error) {
+console.error('Не удалось сохранить прогресс тренировки:', error);
+}
 }
 }
 function clearTrainingState() {
@@ -1182,6 +1184,7 @@ btn.classList.add('selected');
 answerStates.set(q.id, { selected: [...selectedOptions], isChecked: false });
 document.getElementById('check-btn').disabled = selectedOptions.length !== q.c.length;
 renderPagination();
+saveTrainingState();
 }
 function checkAnswer() {
 const q = activeQuestions[currentIdx];
@@ -1910,6 +1913,11 @@ updateWrongCount();
 });
 window.addEventListener('beforeunload', function() {
 if (activeQuestions.length > 0 && currentIdx < activeQuestions.length) {
+saveTrainingState();
+}
+});
+document.addEventListener('visibilitychange', function() {
+if (document.visibilityState === 'hidden') {
 saveTrainingState();
 }
 });
